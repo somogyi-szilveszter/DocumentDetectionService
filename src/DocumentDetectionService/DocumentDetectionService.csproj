@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);1591</NoWarn>
+    <PackageId>DocumentDetectionService</PackageId>
+    <Version>0.1.0</Version>
+    <Description>CPU-based document presence detection using OpenCV.</Description>
+    <RepositoryUrl>https://github.com/somogyi-szilveszter/DocumentDetectionService</RepositoryUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="OpenCvSharp4" Version="4.14.0.20261127" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, "feature/**" ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore DocumentDetectionService.sln
+      - name: Build
+        run: dotnet build DocumentDetectionService.sln --configuration Release --no-restore
+      - name: Test
+        run: dotnet test DocumentDetectionService.sln --configuration Release --no-build --logger "trx;LogFileName=test-results.trx"
