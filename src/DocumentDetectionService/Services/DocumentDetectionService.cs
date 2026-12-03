@@ -4,14 +4,14 @@ using DocumentDetectionService.Processing;
 
 namespace DocumentDetectionService.Services;
 
-/// <summary>CPU-based, two-pass document detector.</summary>
+/// <summary>CPU-based, two-pass document detector with optional registration-certificate validation.</summary>
 public sealed class DocumentDetectionService : IDocumentDetectionService
 {
     private readonly DetectionOptions _options;
     private readonly ImagePreprocessor _preprocessor;
     private readonly EdgeDetector _edgeDetector;
     private readonly ContourDetector _contourDetector;
-    private readonly GeometryAnalyzer _geometryAnalyzer;
+    private readonly GeometryAnalyzer _geometryAnalyzer = new();
     private readonly CandidateScorer _scorer;
 
     public DocumentDetectionService(DetectionOptions? options = null)
@@ -20,11 +20,10 @@ public sealed class DocumentDetectionService : IDocumentDetectionService
         _preprocessor = new ImagePreprocessor(_options);
         _edgeDetector = new EdgeDetector(_options);
         _contourDetector = new ContourDetector(_options);
-        _geometryAnalyzer = new GeometryAnalyzer(_options);
         _scorer = new CandidateScorer(_options);
     }
 
-    public DetectionResult Detect(ReadOnlyMemory<byte> imageBytes)
+    public DetectionResult Detect(ReadOnlyMemory<byte> imageBytes, string? recognizedText = null)
     {
         using var prepared = _preprocessor.Prepare(imageBytes);
         using var primaryEdges = _edgeDetector.DetectCanny(prepared.Gray, secondPass: false);
@@ -51,27 +50,46 @@ public sealed class DocumentDetectionService : IDocumentDetectionService
             };
         }
 
-        var status = best.Confidence >= _options.DetectedThreshold
+        var documentStatus = best.Confidence >= _options.DetectedThreshold
             ? DetectionStatus.Detected
             : best.Confidence >= _options.UncertainThreshold
                 ? DetectionStatus.Uncertain
                 : DetectionStatus.NotDetected;
 
-        return new DetectionResult
+        if (documentStatus != DetectionStatus.Detected)
+        {
+            return CreateResult(documentStatus, best, candidates,
+                documentStatus == DetectionStatus.Uncertain
+                    ? "InsufficientConfidence"
+                    : "InsufficientDocumentEvidence");
+        }
+
+        if (!_options.RequireVehicleRegistration)
+            return CreateResult(DetectionStatus.Detected, best, candidates, "DocumentDetected");
+
+        if (string.IsNullOrWhiteSpace(recognizedText))
+            return CreateResult(DetectionStatus.Uncertain, best, candidates,
+                "VehicleRegistrationTextRequired");
+
+        return VehicleRegistrationTextMatcher.IsMatch(recognizedText)
+            ? CreateResult(DetectionStatus.Detected, best, candidates, "VehicleRegistrationDetected")
+            : CreateResult(DetectionStatus.NotDetected, best, candidates, "NotVehicleRegistration");
+    }
+
+    private DetectionResult CreateResult(
+        DetectionStatus status,
+        DetectionCandidate best,
+        IEnumerable<DetectionCandidate> candidates,
+        string reason) =>
+        new()
         {
             Status = status,
             Confidence = best.Confidence,
             BestCandidate = best,
             Candidates = candidates.OrderByDescending(c => c.Confidence)
                 .Take(_options.MaxCandidates).ToArray(),
-            Reason = status switch
-            {
-                DetectionStatus.Detected => "DocumentDetected",
-                DetectionStatus.Uncertain => "InsufficientConfidence",
-                _ => "InsufficientDocumentEvidence"
-            }
+            Reason = reason
         };
-    }
 
     private List<DetectionCandidate> Evaluate(
         OpenCvSharp.Mat gray, OpenCvSharp.Mat edges, double coordinateScale)
