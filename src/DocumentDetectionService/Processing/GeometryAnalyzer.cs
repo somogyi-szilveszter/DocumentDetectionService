@@ -46,12 +46,12 @@ internal sealed class GeometryAnalyzer
 
     private static double Angle(Point a, Point b, Point c)
     {
-        var abx = a.X - b.X;
-        var aby = a.Y - b.Y;
-        var cbx = c.X - b.X;
-        var cby = c.Y - b.Y;
+        var abx = (double)a.X - b.X;
+        var aby = (double)a.Y - b.Y;
+        var cbx = (double)c.X - b.X;
+        var cby = (double)c.Y - b.Y;
         var denominator = Math.Sqrt((abx * abx + aby * aby) * (cbx * cbx + cby * cby));
-        if (denominator <= 0) return 0;
+        if (denominator <= 0 || !double.IsFinite(denominator)) return 0;
         var cosine = Math.Clamp((abx * cbx + aby * cby) / denominator, -1, 1);
         return Math.Acos(cosine) * 180 / Math.PI;
     }
@@ -97,6 +97,10 @@ internal sealed class GeometryAnalyzer
     {
         using var mask = new Mat(gray.Size(), MatType.CV_8UC1, Scalar.Black);
         Cv2.FillConvexPoly(mask, corners, Scalar.White);
+        var insidePixels = Cv2.CountNonZero(mask);
+        if (insidePixels == 0)
+            return (0, 0);
+
         using var expanded = new Mat();
         using var kernel = Cv2.GetStructuringElement(MorphShapes.Rect, new Size(9, 9));
         Cv2.Dilate(mask, expanded, kernel);
@@ -104,20 +108,24 @@ internal sealed class GeometryAnalyzer
         Cv2.Subtract(expanded, mask, ring);
 
         var inside = Cv2.Mean(gray, mask).Val0;
-        var outside = Cv2.Mean(gray, ring).Val0;
+        var ringPixels = Cv2.CountNonZero(ring);
+        var outside = ringPixels > 0 ? Cv2.Mean(gray, ring).Val0 : inside;
         var contrast = Math.Clamp(Math.Abs(inside - outside) / 70d, 0, 1);
 
         Cv2.MeanStdDev(gray, out _, out var std, mask);
         var texture = Math.Clamp(std.Val0 / 55d, 0, 1);
-        return (contrast, texture);
+        return (FiniteOrZero(contrast), FiniteOrZero(texture));
     }
 
     private static double AspectScore(double ratio)
     {
+        if (!double.IsFinite(ratio) || ratio <= 0) return 0;
         if (ratio >= 0.30 && ratio <= 0.95) return 1;
         if (ratio < 0.30) return Math.Clamp(ratio / 0.30, 0, 1);
         return Math.Clamp((1 - ratio) / 0.05, 0, 1);
     }
+
+    private static double FiniteOrZero(double value) => double.IsFinite(value) ? value : 0;
 }
 
 internal sealed record CandidateMetrics(
