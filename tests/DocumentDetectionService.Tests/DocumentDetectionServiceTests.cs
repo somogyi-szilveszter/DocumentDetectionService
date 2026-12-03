@@ -1,6 +1,7 @@
 using DocumentDetectionService.Configuration;
 using DocumentDetectionService.Models;
 using DocumentDetectionService.Services;
+using DocumentDetectionServiceImpl = DocumentDetectionService.Services.DocumentDetectionService;
 using OpenCvSharp;
 using Xunit;
 
@@ -9,7 +10,7 @@ namespace DocumentDetectionService.Tests;
 public sealed class DocumentDetectionServiceTests
 {
     private readonly IDocumentDetectionService _sut =
-        new DocumentDetectionService(new DetectionOptions
+        new DocumentDetectionServiceImpl(new DetectionOptions
         {
             DetectedThreshold = 0.55,
             UncertainThreshold = 0.35
