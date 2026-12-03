@@ -71,6 +71,76 @@ public sealed class DocumentDetectionServiceTests
         Assert.Contains(result.BestCandidate.Corners, p => p.Y > 900);
     }
 
+    [Fact]
+    public void Detect_WhenStrictModeIsDisabled_DoesNotRequireOcrText()
+    {
+        using var image = CreateDocumentImage();
+        Cv2.ImEncode(".jpg", image, out var bytes);
+        var detector = new DocumentDetectionService(new DetectionOptions
+        {
+            RequireVehicleRegistration = false,
+            DetectedThreshold = 0.55,
+            UncertainThreshold = 0.35
+        });
+
+        var result = detector.Detect(bytes);
+
+        Assert.Equal(DetectionStatus.Detected, result.Status);
+        Assert.Equal("DocumentDetected", result.Reason);
+    }
+
+    [Fact]
+    public void Detect_WhenStrictModeIsEnabledWithoutOcrText_ReturnsUncertain()
+    {
+        using var image = CreateDocumentImage();
+        Cv2.ImEncode(".jpg", image, out var bytes);
+        var detector = CreateStrictDetector();
+
+        var result = detector.Detect(bytes);
+
+        Assert.Equal(DetectionStatus.Uncertain, result.Status);
+        Assert.Equal("VehicleRegistrationTextRequired", result.Reason);
+    }
+
+    [Theory]
+    [InlineData("FORGALMI ENGEDÉLY")]
+    [InlineData("OSVEDCENIE O EVIDENCII")]
+    [InlineData("PROMETNO DOVOLJENJE")]
+    [InlineData("PROMETNA DOZVOLA")]
+    [InlineData("SAOBRAĆAJNA DOZVOLA")]
+    [InlineData("CERTIFICAT DE ÎNMATRICULARE")]
+    [InlineData("OSVĚDČENÍ O REGISTRACI")]
+    public void Detect_WhenStrictModeAndSupportedRegistrationHeadingIsPresent_ReturnsDetected(string heading)
+    {
+        using var image = CreateDocumentImage();
+        Cv2.ImEncode(".jpg", image, out var bytes);
+
+        var result = CreateStrictDetector().Detect(bytes, heading);
+
+        Assert.Equal(DetectionStatus.Detected, result.Status);
+        Assert.Equal("VehicleRegistrationDetected", result.Reason);
+    }
+
+    [Fact]
+    public void Detect_WhenStrictModeAndOtherDocumentTextIsPresent_ReturnsNotDetected()
+    {
+        using var image = CreateDocumentImage();
+        Cv2.ImEncode(".jpg", image, out var bytes);
+
+        var result = CreateStrictDetector().Detect(bytes, "INVOICE\nTOTAL AMOUNT\nPAYMENT DUE");
+
+        Assert.Equal(DetectionStatus.NotDetected, result.Status);
+        Assert.Equal("NotVehicleRegistration", result.Reason);
+    }
+
+    private static IDocumentDetectionService CreateStrictDetector() =>
+        new DocumentDetectionService(new DetectionOptions
+        {
+            RequireVehicleRegistration = true,
+            DetectedThreshold = 0.55,
+            UncertainThreshold = 0.35
+        });
+
     private static Mat CreateDocumentImage()
     {
         var image = new Mat(new Size(640, 480), MatType.CV_8UC3,
