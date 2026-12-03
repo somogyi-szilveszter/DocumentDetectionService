@@ -1,10 +1,14 @@
 using DocumentDetectionService.Configuration;
 using DocumentDetectionService.Models;
 using PDFtoImage;
+using System.Runtime.Versioning;
 
 namespace DocumentDetectionService.Services;
 
 /// <summary>PDFium-backed PDF renderer that streams rendered pages into the image detector.</summary>
+[SupportedOSPlatform("Windows")]
+[SupportedOSPlatform("Linux")]
+[SupportedOSPlatform("macOS")]
 public sealed class PdfDocumentDetectionService : IPdfDocumentDetectionService
 {
     private readonly IDocumentDetectionService _imageDetector;
@@ -28,7 +32,7 @@ public sealed class PdfDocumentDetectionService : IPdfDocumentDetectionService
             throw new ArgumentException("PDF data cannot be empty.", nameof(pdfBytes));
 
         using var pdfStream = new MemoryStream(pdfBytes.ToArray(), writable: false);
-        var pageCount = Conversion.GetPageCount(pdfStream, leaveOpen: true, password);
+        var pageCount = Conversion.GetPageCount(pdfStream, leaveOpen: true, password: password);
 
         if (pageCount > _options.MaxPages)
         {
