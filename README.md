@@ -144,3 +144,43 @@ All image thresholds and score weights are exposed through `DetectionOptions`. S
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## PDF input
+
+PDF files can be passed directly to `IPdfDocumentDetectionService`. The service uses [PDFtoImage](https://www.nuget.org/packages/PDFtoImage), backed by PDFium and SkiaSharp, to render each page to an in-memory PNG and pass it to the existing image detector. No temporary image files or external command-line tools are required.
+
+```csharp
+using DocumentDetectionService.Configuration;
+using DocumentDetectionService.Services;
+
+IDocumentDetectionService imageDetector =
+    new DocumentDetectionService(new DetectionOptions());
+
+IPdfDocumentDetectionService pdfDetector =
+    new PdfDocumentDetectionService(
+        imageDetector,
+        new PdfDetectionOptions
+        {
+            RenderDpi = 150,
+            MaxPages = 100
+        });
+
+var pdfBytes = await File.ReadAllBytesAsync("registration.pdf");
+var result = pdfDetector.Detect(pdfBytes);
+
+if (result.IsDetected)
+{
+    // At least one PDF page contains a detected document.
+}
+
+foreach (var page in result.Pages)
+{
+    Console.WriteLine($"Page {page.PageNumber}: {page.Detection.Status}");
+}
+```
+
+PDF pages are rendered and detected sequentially to keep memory usage bounded. PDFium rendering is internally serialized because the native renderer is not thread-safe. The default resolution is 150 DPI and the default maximum is 100 pages per PDF; both can be configured. Password-protected PDFs can be opened by passing the password to `Detect`.
+
+For strict vehicle-registration mode, pass OCR output in a list aligned to the PDF pages (zero-based list indexes). Missing OCR entries are treated as unavailable, following the same `Uncertain` behavior as image detection.
+
+The PDF renderer brings its own PDFium and SkiaSharp native dependencies. The consuming application still needs the platform-specific OpenCvSharp native runtime listed above.
