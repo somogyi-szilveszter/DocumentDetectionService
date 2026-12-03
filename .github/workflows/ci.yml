@@ -8,7 +8,11 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -20,3 +24,5 @@ jobs:
         run: dotnet build DocumentDetectionService.sln --configuration Release --no-restore
       - name: Test
         run: dotnet test DocumentDetectionService.sln --configuration Release --no-build --logger "trx;LogFileName=test-results.trx"
+      - name: Pack
+        run: dotnet pack src/DocumentDetectionService/DocumentDetectionService.csproj --configuration Release --no-build --output artifacts
