@@ -25,28 +25,19 @@ The confidence is a configurable heuristic score, **not a calibrated probability
 
 ## Install
 
-The library references the managed OpenCvSharp package. Native OpenCV runtime packages are platform-specific and should be selected by the consuming application.
+Install only the main package:
 
-Linux x64 (headless service):
 ```bash
 dotnet add package DocumentDetectionService
-dotnet add package OpenCvSharp4.official.runtime.linux-x64
 ```
 
-Windows x64:
-```bash
-dotnet add package DocumentDetectionService
-dotnet add package OpenCvSharp4.runtime.win
-```
+The package brings the managed OpenCvSharp wrapper and its native runtime dependencies transitively. No separate OpenCvSharp runtime package or project-level NuGet source configuration is required when using nuget.org.
 
-macOS:
-```bash
-dotnet add package DocumentDetectionService
-dotnet add package OpenCvSharp4.runtime.osx.x64
-# Apple Silicon: OpenCvSharp4.runtime.osx.arm64
-```
+The package currently includes native runtime dependencies for Windows x64, Linux x64 and macOS x64/ARM64. To keep the native footprint smaller, the Windows and Linux x64 variants use OpenCvSharp's slim runtime builds. These include the OpenCV modules used by this library (`core`, `imgproc` and `imgcodecs`).
 
-Until the library is published to NuGet, add a project reference to `src/DocumentDetectionService/DocumentDetectionService.csproj`.
+**Restore-size trade-off:** NuGet restores the runtime dependency packages for all supported platforms, even though only the current platform's native assets are selected at runtime. This makes installation simple but increases package restore/cache size.
+
+Until the library is published to NuGet, add a project reference to `src/DocumentDetectionService/DocumentDetectionService.csproj`. The native runtime dependencies will still flow transitively from the project reference.
 
 ## Usage
 
@@ -112,7 +103,7 @@ dotnet build DocumentDetectionService.sln -c Release
 dotnet test DocumentDetectionService.sln -c Release
 ```
 
-The test project uses the Linux x64 headless OpenCvSharp native runtime.
+The CI runs the native image-detection tests on Windows and Linux. This also verifies that the OpenCV native runtime is resolved transitively through the library reference.
 
 ## Configuration
 
@@ -140,6 +131,46 @@ All image thresholds and score weights are exposed through `DetectionOptions`. S
 - EXIF orientation normalization is not yet implemented.
 - Corner coordinates currently describe the minimum-area rotated rectangle, not a perspective-corrected four-corner document outline.
 - Performance and thresholds need validation against a representative dataset.
+
+## PDF input
+
+PDF files can be passed directly to `IPdfDocumentDetectionService`. The service uses [PDFtoImage](https://www.nuget.org/packages/PDFtoImage), backed by PDFium and SkiaSharp, to render each page to an in-memory PNG and pass it to the existing image detector. No temporary image files or external command-line tools are required.
+
+```csharp
+using DocumentDetectionService.Configuration;
+using DocumentDetectionService.Services;
+
+IDocumentDetectionService imageDetector =
+    new DocumentDetectionService(new DetectionOptions());
+
+IPdfDocumentDetectionService pdfDetector =
+    new PdfDocumentDetectionService(
+        imageDetector,
+        new PdfDetectionOptions
+        {
+            RenderDpi = 150,
+            MaxPages = 100
+        });
+
+var pdfBytes = await File.ReadAllBytesAsync("registration.pdf");
+var result = pdfDetector.Detect(pdfBytes);
+
+if (result.IsDetected)
+{
+    // At least one PDF page contains a detected document.
+}
+
+foreach (var page in result.Pages)
+{
+    Console.WriteLine($"Page {page.PageNumber}: {page.Detection.Status}");
+}
+```
+
+PDF pages are rendered and detected sequentially to keep memory usage bounded. PDFium rendering is internally serialized because the native renderer is not thread-safe. The default resolution is 150 DPI and the default maximum is 100 pages per PDF; both can be configured. Password-protected PDFs can be opened by passing the password to `Detect`.
+
+For strict vehicle-registration mode, pass OCR output in a list aligned to the PDF pages (zero-based list indexes). Missing OCR entries are treated as unavailable, following the same `Uncertain` behavior as image detection.
+
+The PDF renderer brings its own PDFium and SkiaSharp native dependencies. The consuming application does not need to install additional OpenCV runtime packages; those are included transitively by `DocumentDetectionService`.
 
 ## License
 
