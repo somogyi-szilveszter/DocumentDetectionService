@@ -77,7 +77,7 @@ public sealed class DocumentDetectionServiceTests
     {
         using var image = CreateDocumentImage();
         Cv2.ImEncode(".jpg", image, out var bytes);
-        var detector = new DocumentDetectionService(new DetectionOptions
+        var detector = new DocumentDetectionServiceImpl(new DetectionOptions
         {
             RequireVehicleRegistration = false,
             DetectedThreshold = 0.55,
@@ -135,7 +135,7 @@ public sealed class DocumentDetectionServiceTests
     }
 
     private static IDocumentDetectionService CreateStrictDetector() =>
-        new DocumentDetectionService(new DetectionOptions
+        new DocumentDetectionServiceImpl(new DetectionOptions
         {
             RequireVehicleRegistration = true,
             DetectedThreshold = 0.55,
