@@ -14,5 +14,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="OpenCvSharp4" Version="4.14.0.20261127" />
+    <PackageReference Include="PDFtoImage" Version="5.4.0" />
   </ItemGroup>
 </Project>
