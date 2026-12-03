@@ -1,10 +1,12 @@
 # DocumentDetectionService
 
-A reusable .NET 10 class library that detects whether a photo contains a paper document or receipt. It uses classical OpenCV image processing only: no AI model, GPU, external API or network connection is required at runtime.
+A reusable .NET 10 class library that detects document presence using classical OpenCV image processing. No AI model, GPU, external API or network connection is required at runtime.
 
 ## Scope
 
-The first version answers **whether a document is likely present**. It does not crop, deskew, OCR or classify document contents. Candidate corner coordinates are returned in the original input image coordinate system for future reuse.
+The default mode answers **whether a document is likely present**. An optional strict mode checks whether OCR text contains a distinctive vehicle-registration-certificate heading used in one of the supported countries: HU, SK, SI, HR, RS, RO or CZ. The service does not identify or return the country.
+
+The library does not include an OCR engine. In strict mode, the consuming application must pass OCR text from the same image to `Detect(imageBytes, recognizedText)`. If strict mode is enabled but OCR text is missing, the result is `Uncertain`, never a false positive. This keeps OCR engine choice and language-pack deployment outside the core library.
 
 Supported target: `net10.0`.
 
@@ -17,6 +19,7 @@ Supported target: `net10.0`.
 5. Extract external contours, filter by area and shape, and estimate a rotated rectangle.
 6. Score each candidate using area, geometry, edge coverage, inside/outside contrast, texture and aspect ratio.
 7. Return the best candidate as Detected, Uncertain or NotDetected.
+8. When strict mode is enabled, validate supplied OCR text against distinctive registration-certificate headings.
 
 The confidence is a configurable heuristic score, **not a calibrated probability**. Defaults are starting values and must be tuned against representative positive and negative images.
 
@@ -47,32 +50,44 @@ Until the library is published to NuGet, add a project reference to `src/Documen
 
 ## Usage
 
+### General document check (default)
+
 ```csharp
 using DocumentDetectionService.Configuration;
+using DocumentDetectionService.Models;
 using DocumentDetectionService.Services;
 
 IDocumentDetectionService detector = new DocumentDetectionService(
     new DetectionOptions
     {
-        MaxImageDimension = 1000,
-        DetectedThreshold = 0.65,
-        UncertainThreshold = 0.40
+        RequireVehicleRegistration = false
     });
 
 var result = detector.Detect(await File.ReadAllBytesAsync("photo.jpg"));
-
 if (result.Status == DetectionStatus.Detected)
 {
-    // Continue with the next processing step.
-}
-else
-{
-    // Reject or route uncertain images for another check.
+    // A document-like object is present.
 }
 ```
 
-For ASP.NET Core, register one instance in dependency injection:
+### Strict vehicle-registration check
 
+```csharp
+IDocumentDetectionService detector = new DocumentDetectionService(
+    new DetectionOptions
+    {
+        RequireVehicleRegistration = true
+    });
+
+// recognizedText must be OCR output extracted from this same image.
+var image = await File.ReadAllBytesAsync("registration.jpg");
+var recognizedText = await ocrEngine.RecognizeAsync(image);
+var result = detector.Detect(image, recognizedText);
+```
+
+The strict mode recognizes headings for HU, SK, SI, HR, RS, RO and CZ documents. It performs no country classification. If OCR text is unavailable, the result is `Uncertain` with reason `VehicleRegistrationTextRequired`.
+
+For ASP.NET Core, register one instance in dependency injection:
 ```csharp
 builder.Services.AddSingleton<IDocumentDetectionService>(
     _ => new DocumentDetectionService(new DetectionOptions()));
@@ -82,16 +97,15 @@ The service is safe to reuse concurrently: each call owns and disposes its own O
 
 ## Result semantics
 
-- `Detected`: score is at or above `DetectedThreshold`.
-- `Uncertain`: score is between the uncertain and detected thresholds.
-- `NotDetected`: no candidate or score below the uncertain threshold.
+- `Detected`: a document was detected; in strict mode, registration wording was also matched.
+- `Uncertain`: the image evidence is inconclusive, or strict mode was enabled without OCR text.
+- `NotDetected`: no document candidate was found, or supplied OCR text did not match a supported registration-certificate heading.
 
-A rectangle-like object can resemble a document. Tune the thresholds using real target images and include negative examples such as tables, screens, books and packaging.
+The `Confidence` value describes the visual document-candidate score only. It is not an OCR or document-type confidence, and is not a calibrated probability.
 
 ## Build and test
 
 Requires the .NET 10 SDK.
-
 ```bash
 dotnet restore DocumentDetectionService.sln
 dotnet build DocumentDetectionService.sln -c Release
@@ -102,7 +116,7 @@ The test project uses the Linux x64 headless OpenCvSharp native runtime.
 
 ## Configuration
 
-All thresholds and score weights are exposed through `DetectionOptions`. Score weights must be non-negative and sum to 1. The default score weights are:
+All image thresholds and score weights are exposed through `DetectionOptions`. Score weights must be non-negative and sum to 1. The default score weights are:
 
 | Signal | Weight |
 |---|---:|
@@ -113,10 +127,16 @@ All thresholds and score weights are exposed through `DetectionOptions`. Score w
 | Texture | 0.15 |
 | Aspect ratio | 0.10 |
 
+| Option | Default | Description |
+|---|---:|---|
+| `RequireVehicleRegistration` | `false` | Enables the strict OCR-text check. |
+
 ## Limitations
 
+- Strict mode depends on the quality and language coverage of the OCR engine supplied by the consuming application.
+- Heading matching is an initial deterministic filter, not a trained document classifier; representative scans and OCR outputs from all seven countries are needed to measure false positives and false negatives.
 - Very low contrast, heavily occluded, folded or background-coloured documents may be missed.
-- Books, screens, packaging and other rectangular objects may be false positives.
+- Books, screens, packaging and other rectangular objects may be false positives in general-document mode.
 - EXIF orientation normalization is not yet implemented.
 - Corner coordinates currently describe the minimum-area rotated rectangle, not a perspective-corrected four-corner document outline.
 - Performance and thresholds need validation against a representative dataset.
