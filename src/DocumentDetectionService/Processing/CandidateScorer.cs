@@ -15,6 +15,9 @@ internal sealed class CandidateScorer(DetectionOptions options)
             metrics.TextureScore * options.TextureWeight +
             metrics.AspectRatioScore * options.AspectRatioWeight;
 
+        // A malformed intermediate metric must never leak NaN into public results.
+        confidence = double.IsFinite(confidence) ? Math.Clamp(confidence, 0, 1) : 0;
+
         var corners = metrics.Corners
             .Select(p => new DocumentPoint(p.X * coordinateScale, p.Y * coordinateScale))
             .ToArray();
@@ -22,17 +25,19 @@ internal sealed class CandidateScorer(DetectionOptions options)
         return new DetectionCandidate
         {
             Corners = OrderClockwise(corners),
-            Confidence = Math.Clamp(confidence, 0, 1),
-            AreaRatio = metrics.AreaRatio,
-            AspectRatio = metrics.AspectRatio,
-            AreaScore = metrics.AreaScore,
-            GeometryScore = metrics.GeometryScore,
-            EdgeContinuityScore = metrics.EdgeContinuityScore,
-            ContrastScore = metrics.ContrastScore,
-            TextureScore = metrics.TextureScore,
-            AspectRatioScore = metrics.AspectRatioScore
+            Confidence = confidence,
+            AreaRatio = FiniteOrZero(metrics.AreaRatio),
+            AspectRatio = FiniteOrZero(metrics.AspectRatio),
+            AreaScore = FiniteOrZero(metrics.AreaScore),
+            GeometryScore = FiniteOrZero(metrics.GeometryScore),
+            EdgeContinuityScore = FiniteOrZero(metrics.EdgeContinuityScore),
+            ContrastScore = FiniteOrZero(metrics.ContrastScore),
+            TextureScore = FiniteOrZero(metrics.TextureScore),
+            AspectRatioScore = FiniteOrZero(metrics.AspectRatioScore)
         };
     }
+
+    private static double FiniteOrZero(double value) => double.IsFinite(value) ? value : 0;
 
     private static IReadOnlyList<DocumentPoint> OrderClockwise(IReadOnlyList<DocumentPoint> points)
     {
