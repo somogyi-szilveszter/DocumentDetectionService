@@ -25,19 +25,21 @@ The confidence is a configurable heuristic score, **not a calibrated probability
 
 ## Install
 
-Install only the main package:
+### Project reference
+
+Until the library is published as a NuGet package, add a project reference to `src/DocumentDetectionService/DocumentDetectionService.csproj`. The OpenCvSharp native runtime dependencies flow transitively from that reference; do not add a separate OpenCvSharp runtime package.
+
+### NuGet package
+
+Once published to a feed available to your application, install only:
 
 ```bash
 dotnet add package DocumentDetectionService
 ```
 
-The package brings the managed OpenCvSharp wrapper and its native runtime dependencies transitively. No separate OpenCvSharp runtime package or project-level NuGet source configuration is required when using nuget.org.
+The package brings the managed OpenCvSharp wrapper and native runtime dependencies transitively. Consumers do not need to install platform-specific OpenCvSharp packages themselves. If the library is distributed through a private feed such as GitHub Packages, that feed still needs to be configured and authenticated to download the library package; the native runtime packages themselves are public NuGet dependencies.
 
-The package currently includes native runtime dependencies for Windows x64, Linux x64 and macOS x64/ARM64. To keep the native footprint smaller, the Windows and Linux x64 variants use OpenCvSharp's slim runtime builds. These include the OpenCV modules used by this library (`core`, `imgproc` and `imgcodecs`).
-
-**Restore-size trade-off:** NuGet restores the runtime dependency packages for all supported platforms, even though only the current platform's native assets are selected at runtime. This makes installation simple but increases package restore/cache size.
-
-Until the library is published to NuGet, add a project reference to `src/DocumentDetectionService/DocumentDetectionService.csproj`. The native runtime dependencies will still flow transitively from the project reference.
+Supported native runtimes are Windows x64, Linux x64 and macOS x64/ARM64. Windows and Linux x64 use OpenCvSharp's slim builds; macOS uses the platform-specific runtime packages. NuGet selects the native assets matching the consuming application's runtime identifier (RID).
 
 ## Usage
 
