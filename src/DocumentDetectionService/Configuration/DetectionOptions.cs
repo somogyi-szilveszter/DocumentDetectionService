@@ -1,8 +1,11 @@
 namespace DocumentDetectionService.Configuration;
 
-/// <summary>Configurable thresholds and weights for document detection.</summary>
+/// <summary>Configurable thresholds and optional document-type validation.</summary>
 public sealed class DetectionOptions
 {
+    /// <summary>When enabled, a detected document must also contain vehicle-registration wording.</summary>
+    public bool RequireVehicleRegistration { get; set; }
+
     public int MaxImageDimension { get; set; } = 1000;
     public int GaussianBlurKernelSize { get; set; } = 5;
     public int MorphologyKernelSize { get; set; } = 5;
