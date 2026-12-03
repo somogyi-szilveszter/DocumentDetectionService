@@ -1,6 +1,7 @@
 using DocumentDetectionService.Configuration;
 using DocumentDetectionService.Models;
 using DocumentDetectionService.Services;
+using Xunit;
 
 namespace DocumentDetectionService.Tests;
 
